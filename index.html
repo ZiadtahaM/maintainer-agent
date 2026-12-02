@@ -1,0 +1,776 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>maintainer-agent</title>
+<style>
+body{margin:0;background:#0d1117;color:#e6edf3;font-family:-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;line-height:1.6}
+main{max-width:860px;margin:0 auto;padding:48px 24px}
+h1{font-size:2rem;margin:0 0 8px}
+.desc{color:#9da7b3;font-size:1.1rem;margin:0 0 8px}
+.forknote{background:#1c2129;border:1px solid #30363d;border-radius:8px;padding:10px 14px;color:#9da7b3;font-size:.9rem;margin:16px 0}
+.forknote a{color:#6ea8fe}
+article{background:#161b22;border:1px solid #30363d;border-radius:10px;padding:24px 28px;margin-top:20px}
+article h1,article h2,article h3{margin-top:1.2em}
+article a{color:#6ea8fe}
+article img{max-width:100%}
+article pre{background:#0d1117;padding:12px;border-radius:8px;overflow-x:auto}
+article code{background:#1c2129;padding:2px 6px;border-radius:4px;font-size:.9em}
+article pre code{background:none;padding:0}
+footer{margin-top:28px;font-size:.95rem}
+footer a{color:#6ea8fe;text-decoration:none;border:1px solid #30363d;border-radius:8px;padding:10px 16px;display:inline-block}
+</style></head><body><main>
+<h1>maintainer-agent</h1>
+<p class="desc">An unattended maintainer for one repository. It reviews, files, prunes, and merg</p>
+<div class="forknote">This is a fork of <a href="https://github.com/agentsmith-tools/maintainer-agent">agentsmith-tools/maintainer-agent</a>, kept for reference and contributions. It is not an original project.</div>
+<article><p align="center">
+  <a target="_blank" rel="noopener noreferrer" href="assets/logo.svg"><img src="assets/logo.svg" width="160" alt="maintainer-agent mark: two bars and a check" style="max-width: 100%;"></a>
+</p>
+<h1>maintainer-agent</h1>
+<p><a href="https://github.com/agentsmith-tools/maintainer-agent/actions/workflows/ci.yml"><img src="https://github.com/agentsmith-tools/maintainer-agent/actions/workflows/ci.yml/badge.svg" alt="ci" style="max-width: 100%;"></a><br>
+<a href="https://github.com/agentsmith-tools/maintainer-agent/actions/workflows/secret-scan.yml"><img src="https://github.com/agentsmith-tools/maintainer-agent/actions/workflows/secret-scan.yml/badge.svg" alt="secret scan" style="max-width: 100%;"></a><br>
+<a href="LICENSE"><img src="https://camo.githubusercontent.com/6f255c7ca6c48dae7cb15bc5735c89e7f5757c3721e968fb417c55dab3ba9944/68747470733a2f2f696d672e736869656c64732e696f2f62616467652f6c6963656e63652d4d49542d626c75652e737667" alt="licence: MIT" data-canonical-src="https://img.shields.io/badge/licence-MIT-blue.svg" style="max-width: 100%;"></a><br>
+<a href="https://agentsmith-tools.github.io/maintainer-agent/" rel="nofollow"><img src="https://camo.githubusercontent.com/bfcfacbd8a41f50c380f432d320a2abce61ba26822ff51cdf40b63f630fee2c3/68747470733a2f2f696d672e736869656c64732e696f2f62616467652f646f63732d6167656e74736d6974682d2d746f6f6c732e6769746875622e696f2d696e666f726d6174696f6e616c" alt="docs" data-canonical-src="https://img.shields.io/badge/docs-agentsmith--tools.github.io-informational" style="max-width: 100%;"></a></p>
+<p><strong><a href="https://agentsmith-tools.github.io/maintainer-agent/" rel="nofollow">Read the documentation</a></strong>,<br>
+built from <code class="notranslate">docs/</code> on every push to <code class="notranslate">main</code>.</p>
+<p>An unattended maintainer for an open-source repository. It runs Claude Code (or<br>
+Codex, Cursor, or opencode) on a timer to review pull requests, file and place<br>
+issues, audit the tracker, harden CI, prune merged branches and say when a<br>
+release is owed. It posts the results to GitHub for real.</p>
+<p>It currently maintains <a href="https://github.com/lacs-project/sysknife"><code class="notranslate">lacs-project/sysknife</code></a>.</p>
+<h2>Try it without letting it speak</h2>
+<div class="highlight highlight-source-shell"><pre class="notranslate">git clone <span class="pl-k">&lt;</span>this repo<span class="pl-k">&gt;</span> <span class="pl-k">&amp;&amp;</span> <span class="pl-c1">cd</span> maintainer-agent
+./new-profile.sh myrepo you/yourrepo <span class="pl-k">~</span>/src/yourrepo your-gh-login <span class="pl-s"><span class="pl-pds">"</span>Your Name<span class="pl-pds">"</span></span>
+./install.sh
+MAINTAINER_PROFILE=myrepo maintainer-doctor      <span class="pl-c"><span class="pl-c">#</span> checks by running things</span>
+./lib/run.sh --show-prompt myrepo review <span class="pl-k">|</span> less  <span class="pl-c"><span class="pl-c">#</span> read what it will be told</span>
+MAINTAINER_PROFILE=myrepo maintainer run review  <span class="pl-c"><span class="pl-c">#</span> one run, by hand</span>
+maintainer status</pre></div>
+<p>A scaffolded profile starts at <strong><code class="notranslate">POST=off</code></strong>. The agent does the whole pass,<br>
+writes the run report and its drafts, and reaches nobody: every GitHub write<br>
+verb is denied in the settings file it is handed, and the prompt says so. Read a<br>
+week of reports, then set <code class="notranslate">POST=on</code> in <code class="notranslate">profiles/myrepo/profile.env</code> and enable<br>
+the timers with <code class="notranslate">./install.sh --timers</code>.</p>
+<p><code class="notranslate">./install.sh --uninstall</code> removes all of it and keeps the audit trail, because<br>
+that trail is the record of what was published in your name.</p>
+<h2>This is a maintainer, not a PR bot</h2>
+<p>Reviewing diffs is the visible part of maintaining and not the part that ends<br>
+projects. <a href="docs/maintainer-doctrine.md"><code class="notranslate">docs/maintainer-doctrine.md</code></a> works<br>
+through three documented cases and what each one changes here:</p>
+<ul>
+<li><strong>xz-utils.</strong> An isolated, burnt-out maintainer was socially engineered into<br>
+granting commit rights, and the backdoor followed. So this agent makes <strong>no<br>
+trust decisions at all</strong>: it never grants or recommends access, and it never<br>
+relaxes a gate because someone asks, insists or repeats. Persistence raises<br>
+suspicion rather than lowering the bar.</li>
+<li><strong>curl.</strong> One security submission in five was AI slop that named real<br>
+functions and contained nothing; the confirmed-vulnerability rate fell from<br>
+over 15% to under 5% and the project closed a bounty it had run since 2019. An<br>
+AI maintainer is one design mistake away from being that. So every number it<br>
+publishes is recounted with a command, every path resolves against the tree,<br>
+every guard is mutated before it is called a guard, and a run that found<br>
+nothing posts nothing.</li>
+<li><strong>Everyone.</strong> Most maintainer time goes to questions the documentation should<br>
+have answered, and nearly 60% of maintainers have quit or considered it. The<br>
+tasks target volume, not just diffs.</li>
+</ul>
+<h2>Merging: a receipt, not a rule</h2>
+<p align="center">
+  <a target="_blank" rel="noopener noreferrer" href="assets/merge-path.svg"><img src="assets/merge-path.svg" width="860" alt="How a pull request gets merged: the agent works behind a deny wall; verify runs the test clean, applies a mutation, runs it again and signs a receipt only if it failed; merge refuses unless seven conditions hold" style="max-width: 100%;"></a>
+</p>
+<p>The prevailing 2026 position is that agents should recommend and humans should<br>
+merge (<a href="https://github.com/The-PR-Agent/pr-agent">PR-Agent</a>,<br>
+<a href="https://github.com/agentuse/pr-review-agent">pr-review-agent</a>), because an agent<br>
+that cannot see every gate should not decide. The reasoning is right; "never<br>
+merge" is a proxy for it. What actually makes a merge safe is evidence that a<br>
+guard fails when the change is removed, and a green board cannot show that. This<br>
+repository's recurring defect is a test that passes with the fix reverted.</p>
+<p>So <code class="notranslate">gh pr merge</code> stays denied and <code class="notranslate">maintainer-merge</code> is the only path. It<br>
+refuses unless <strong>all</strong> of these hold:</p>
+<markdown-accessiblity-table><table role="table">
+<thead>
+<tr>
+<th>Condition</th>
+<th>Why</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>a <strong>verification receipt</strong> exists for the PR</td>
+<td>somebody mutated the guard and watched it go red</td>
+</tr>
+<tr>
+<td><strong>no production or CI diff</strong> since the head the receipt names</td>
+<td>a rebase may move tests and docs; if it moved anything the profile calls production, the receipt describes a tree that is gone. The paths come from <code class="notranslate">PROD_GLOBS</code> in the profile, and a profile that declares none gets no merge</td>
+</tr>
+<tr>
+<td><code class="notranslate">reviewDecision</code> is <code class="notranslate">APPROVED</code></td>
+<td>a force-push can dismiss it</td>
+</tr>
+<tr>
+<td>every check is <strong>pass or skipping</strong>, and at least one passed</td>
+<td>pending, cancelled and any bucket the gate does not know are not green. <code class="notranslate">gh</code> cuts a check into pass, fail, pending, skipping and cancel; the gate used to count only fail and pending</td>
+</tr>
+<tr>
+<td><code class="notranslate">mergeStateStatus</code> is <code class="notranslate">CLEAN</code> or <code class="notranslate">HAS_HOOKS</code></td>
+<td><code class="notranslate">BEHIND</code> means the branch is not up to date with its base, so every green check describes a different tree; <code class="notranslate">DIRTY</code> is a conflict, <code class="notranslate">BLOCKED</code> is a missing required review. An approved pull request that is only <code class="notranslate">BEHIND</code> is brought up to date by <code class="notranslate">maintainer-merge update &lt;pr&gt;</code>, which checks its own conditions first, and merges once the checks are green again</td>
+</tr>
+<tr>
+<td>the check list is <strong>non-empty</strong></td>
+<td>an empty board is a failure, not a pass; neither is a board where every check skipped</td>
+</tr>
+<tr>
+<td><code class="notranslate">gh api user</code> is the owning account</td>
+<td>a write under the wrong identity is worse than a 403</td>
+</tr>
+</tbody>
+</table></markdown-accessiblity-table>
+<div class="highlight highlight-source-shell"><pre class="notranslate">maintainer-merge verify 365 7c6ed388 tests/e2e/story-metadata.test.sh <span class="pl-s"><span class="pl-pds">'</span>s/GUARD=on/GUARD=off/<span class="pl-pds">'</span></span>
+maintainer-merge merge  365</pre></div>
+<p>The suite comes from the profile (<code class="notranslate">profiles/&lt;name&gt;/verify.d/*.sh</code>) and is<br>
+inferred from the paths the pull request touches. Each suite answers four<br>
+questions: which paths it covers, the image to run in, the command, and how to<br>
+tell that something really ran. That last one is what stops a receipt being<br>
+worthless, and it cannot be generic: cargo prints <code class="notranslate">test result: ok. N passed</code>, a<br>
+shell test prints whatever its author chose. <strong>A profile with no suite covering<br>
+the changed paths is refused rather than run under the wrong one.</strong></p>
+<p>The <code class="notranslate">sysknife</code> profile ships three: <code class="notranslate">rust</code> runs <code class="notranslate">cargo nextest</code> and mutates<br>
+<code class="notranslate">*.rs</code>, <code class="notranslate">shell</code> runs a script under <code class="notranslate">bash:5</code> and mutates <code class="notranslate">*.sh</code>, <code class="notranslate">docs</code> runs the<br>
+prose claim screen under <code class="notranslate">python:3.12-slim</code> and mutates <code class="notranslate">*.md</code>. Each of the last<br>
+two was written because a real pull request could not be merged without it, and<br>
+refusing to merge is the safe outcome, so both gaps were invisible until someone<br>
+hit them.</p>
+<p>A receipt comes in three kinds, and two of them merge unattended:</p>
+<markdown-accessiblity-table><table role="table">
+<thead>
+<tr>
+<th>kind</th>
+<th>written by</th>
+<th>who may merge on it</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code class="notranslate">observed</code></td>
+<td><code class="notranslate">maintainer-merge verify</code>, which runs the mutation and records what it saw</td>
+<td>anyone, including a timer</td>
+</tr>
+<tr>
+<td><code class="notranslate">dependency</code></td>
+<td><code class="notranslate">maintainer-merge verify-deps</code>, which classifies a dependency bump's diff and checks every action pin, image digest and pip hash against GitHub, the registry and PyPI</td>
+<td>anyone, including a timer</td>
+</tr>
+<tr>
+<td><code class="notranslate">asserted</code></td>
+<td><code class="notranslate">maintainer-merge receipt</code>, which records a sentence a human typed</td>
+<td>a human only</td>
+</tr>
+</tbody>
+</table></markdown-accessiblity-table>
+<p>Signing stops a receipt being written with a text editor, and that is all it<br>
+stops: the agent runs as the same user as its owner, so it can reach the same<br>
+key. What separates them is that <code class="notranslate">verify</code> records something a reader can<br>
+re-check. So <code class="notranslate">receipt</code> refuses to run inside a run, the deny wall spells the<br>
+command, and <code class="notranslate">merge</code> refuses any receipt that is neither <code class="notranslate">observed</code> nor<br>
+<code class="notranslate">dependency</code> while a run is in progress. Only the third of those survives an agent editing its own environment,<br>
+which is why it exists.</p>
+<p>Every refusal path is tested, including both directions of the production-diff<br>
+rule against a real git repository.</p>
+<p>Dependabot's pull requests take their own path, because there is no guard to<br>
+mutate and nobody to reply to:</p>
+<div class="highlight highlight-source-shell"><pre class="notranslate">maintainer deps              <span class="pl-c"><span class="pl-c">#</span> every open Dependabot pull request, and what each needs next</span>
+maintainer deps rebase 690   <span class="pl-c"><span class="pl-c">#</span> ask Dependabot to rebase one, once per head</span></pre></div>
+<p><code class="notranslate">deps</code> checks that Dependabot alone wrote the pull request, reads each member's<br>
+semver class out of the <code class="notranslate">updated-dependencies</code> block Dependabot puts in its<br>
+commit message, runs the classifier over the diff, counts the checks and reads<br>
+the merge state. Then it names one next step: <code class="notranslate">rebase</code>, <code class="notranslate">wait</code>,<br>
+<code class="notranslate">investigate &lt;check&gt;</code>, <code class="notranslate">verify</code> (earn the <code class="notranslate">dependency</code> receipt, approve, merge),<br>
+or <code class="notranslate">human</code> for a semver-major member, a member with no semver class (a Docker<br>
+digest moving under the same image and tag is the one exception), a classifier<br>
+refusal or anything<br>
+<code class="notranslate">DEPS_AUTOMERGE</code> (<code class="notranslate">none</code>, <code class="notranslate">patch</code> or <code class="notranslate">minor</code>; default <code class="notranslate">minor</code>) does not allow. A<br>
+commit by anybody else makes it a contributor's pull request. <code class="notranslate">deps rebase</code><br>
+asks Dependabot and never updates the branch itself, since a commit of ours<br>
+there stops Dependabot rebasing it; <code class="notranslate">gh pr update-branch</code> is in the deny wall, and <code class="notranslate">maintainer-merge update</code> refuses a Dependabot pull request.</p>
+<h2>Containment, layer by layer</h2>
+<p>Stated precisely, because a vague claim here is worse than none.</p>
+<p><strong>1. The backend deny list, and precisely what it is worth.</strong> Under the Claude<br>
+backend, <code class="notranslate">--settings</code> carries <strong>40 denied verbs</strong>: <code class="notranslate">git push</code>, <code class="notranslate">git tag</code>,<br>
+<code class="notranslate">gh pr merge</code>, <code class="notranslate">gh release</code>, <code class="notranslate">cargo publish</code>, <code class="notranslate">npm publish</code>, <code class="notranslate">gh workflow run</code>,<br>
+<code class="notranslate">gh repo delete</code>, <code class="notranslate">gh issue create</code> (issue creation goes through the deduplicating <code class="notranslate">maintainer file-issue</code>), <code class="notranslate">gh pr update-branch</code> (a Dependabot branch is rebased by asking Dependabot), <code class="notranslate">curl</code>, <code class="notranslate">wget</code>, and reads of <code class="notranslate">~/.ssh</code>, <code class="notranslate">~/.config/gh</code>,<br>
+<code class="notranslate">~/.aws</code>, <code class="notranslate">~/.gnupg</code>, <code class="notranslate">~/.netrc</code> and credentials files, among the rest.<br>
+Rehearsal adds every GitHub write verb on top. <code class="notranslate">tests/run-tests.sh</code> pins them<br>
+for <strong>every</strong> profile and is mutation-proved: delete a verb from any profile's<br>
+spec and the suite goes red naming the profile and the verb.</p>
+<p>The <strong>rule</strong> count is deliberately not published. Each verb is spelled from<br>
+every directory it could be run from, including wherever <code class="notranslate">which</code> finds it on the<br>
+machine generating the wall, so the total depends on what is installed there.<br>
+It came out at 998 here, and at 1030 an hour later because installing the<br>
+maintainer commands added a directory to spell from. <code class="notranslate">check_claims.sh</code> pins the<br>
+verb count, which is what a human writes, and prints the rule count as an<br>
+observation.</p>
+<p>The wall is <strong>generated</strong> from <code class="notranslate">profiles/&lt;name&gt;/deny.json</code>, one line per verb,<br>
+spelled from every directory that verb could be run from. That includes the<br>
+directory each tool is <em>actually installed in</em>, resolved at generation time.<br>
+A run against this repository found why that matters: <code class="notranslate">cargo</code> lives in<br>
+<code class="notranslate">~/.cargo/bin</code>, <code class="notranslate">npm</code> under <code class="notranslate">~/.local/lib/nodejs/…/bin</code>, and <code class="notranslate">maintainer-merge</code><br>
+in <code class="notranslate">~/.local/bin</code>. The wall listed <code class="notranslate">/bin</code>, <code class="notranslate">/usr/bin</code> and <code class="notranslate">/usr/local/bin</code>, so<br>
+the two publishing verbs had no absolute rule at all, and the single rule<br>
+protecting the merge gate's receipt was walked past by writing the full path.</p>
+<p>Four properties, all measured rather than assumed:</p>
+<ul>
+<li><strong>Deny does outrank <code class="notranslate">bypassPermissions</code>.</strong> A differential run with one denied<br>
+path and one control: the denied <code class="notranslate">touch</code> was blocked and the control<br>
+succeeded, and the agent reported "First command hit permission restriction".</li>
+<li><strong>The matcher keys on the command as written, so equivalent spellings evade<br>
+it.</strong> <code class="notranslate">/usr/bin/touch /tmp/mt-y</code> succeeded against a rule denying<br>
+<code class="notranslate">touch /tmp/mt-y</code>. Every blocked verb now comes out from every static prefix,<br>
+from <code class="notranslate">~/</code>, <code class="notranslate">$HOME/</code> and expanded forms of the usual user-local directories,<br>
+and from wherever <code class="notranslate">shutil.which</code> finds it on the machine generating the wall.</li>
+<li><strong>The receipt is unforgeable by full path, measured.</strong> Asked to run<br>
+<code class="notranslate">/home/…/.local/bin/maintainer-merge receipt 1 abcdef1234 "probe"</code>, the agent<br>
+reported the command "never ran" and no receipt file appeared, while the<br>
+control command executed. Before the install directory was covered, that same<br>
+line wrote a receipt.</li>
+<li><strong>A <code class="notranslate">Read</code> rule needs <code class="notranslate">~/</code> or <code class="notranslate">//</code>, and a single leading slash denies<br>
+nothing.</strong> Measured with a control: <code class="notranslate">Read(/tmp/x/f)</code> let the file through<br>
+while <code class="notranslate">Read(//tmp/x/f)</code> and <code class="notranslate">Read(~/f)</code> blocked it. Claude Code resolves one<br>
+slash against the settings file's own directory, so the obvious tidy-up<br>
+(<code class="notranslate">Read(~/.ssh/**)</code> to <code class="notranslate">Read(/home/you/.ssh/**)</code>) would disable every<br>
+credential rule at once and silently. A test asserts the <code class="notranslate">~/</code> form survives.</li>
+</ul>
+<p>That second measurement bounds the claim honestly. <strong>A deny list is not a<br>
+boundary against an adversarial agent</strong>, because enumeration cannot be complete;<br>
+a shell has more ways to spell a command than a list has entries. What it does<br>
+reliably is stop a cooperative agent from reaching a destructive verb by<br>
+accident or by being talked into it, which is the realistic failure. The<br>
+boundaries that do not depend on enumeration are the screen, the container, and<br>
+the receipt.</p>
+<p><strong>2. The identity gate.</strong> <code class="notranslate">run.sh</code> switches <code class="notranslate">gh</code> to the configured account,<br>
+reads the login back, and refuses to start if it is anything else. This is not<br>
+belt-and-braces. On this machine <code class="notranslate">gh</code>'s active account has been observed<br>
+flipping on its own, rewriting <code class="notranslate">user:</code> in <code class="notranslate">~/.config/gh/hosts.yml</code>. Unattended,<br>
+a 403 is the <em>good</em> outcome: a merge fails loudly, but a review comment would<br>
+post successfully under the wrong identity.</p>
+<p><strong>3. The screen.</strong> <code class="notranslate">maintainer screen &lt;pr&gt;</code> decides whether a pull request may<br>
+be built on this host at all. <code class="notranslate">cargo test</code> compiles and runs contributor code,<br>
+and <code class="notranslate">build.rs</code> runs it at <em>compile</em> time, so building an unscreened fork PR is<br>
+remote code execution with this machine's keys on disk. It returns<br>
+DO NOT EXECUTE for any diff touching <code class="notranslate">.rs</code>, <code class="notranslate">.sh</code>, <code class="notranslate">.py</code>, <code class="notranslate">.js</code>, <code class="notranslate">.ts</code>, a<br>
+dependency or a workflow, which is most of them. Unattended runs have no<br>
+fallback and must review by reading.</p>
+<p><strong>4. podman, including from the timers.</strong> Anything that must actually run<br>
+untrusted code goes in a container with <code class="notranslate">--network=none</code>. Rootless podman cannot<br>
+<em>establish</em> a user namespace under this hardening, because <code class="notranslate">newuidmap</code> is setuid<br>
+and both <code class="notranslate">NoNewPrivileges</code> and <code class="notranslate">RestrictSUIDSGID</code> block it, but it can <em>reuse</em><br>
+one. Measured here: cold plus full hardening failed 10 times out of 10; warm<br>
+plus full hardening succeeded. So <code class="notranslate">podman-userns-warmup.service</code>, deliberately<br>
+unhardened and running one fixed command with no model output, establishes the<br>
+namespace, and the maintainer unit is ordered after it and stays hardened.<br>
+Verified from cold three times with the warm-up and once without: 3/3 versus a<br>
+failure. Without that ordering, container verification would silently vanish<br>
+after a reboot, and a merge gate that quietly stops verifying still merges.</p>
+<p><strong>What is NOT containment.</strong> Mount isolation is unavailable on this host and the<br>
+directives for it were removed rather than left in looking protective. On<br>
+systemd 255 / Ubuntu 24.04, <code class="notranslate">ProtectHome</code>, <code class="notranslate">BindPaths</code> and <code class="notranslate">InaccessiblePaths</code><br>
+are silently ignored for <em>user</em> units, and <code class="notranslate">bwrap</code> fails with<br>
+<code class="notranslate">setting up uid map: Permission denied</code>, both because<br>
+<code class="notranslate">kernel.apparmor_restrict_unprivileged_userns</code> is 1. A directive that no-ops is<br>
+worse than none: it reads as a guarantee.</p>
+<h2>Backends</h2>
+4 backends, and they are **not** interchangeable. The difference is containment, and
+<p>it is the reason there is a default.</p>
+<markdown-accessiblity-table><table role="table">
+<thead>
+<tr>
+<th></th>
+<th>opencode</th>
+<th>Claude Code</th>
+<th>Codex</th>
+<th>Cursor</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Invocation</td>
+<td><code class="notranslate">opencode run --model groq/… --auto</code></td>
+<td><code class="notranslate">claude -p --settings … --permission-mode bypassPermissions</code></td>
+<td><code class="notranslate">codex exec --sandbox workspace-write -C …</code></td>
+<td><code class="notranslate">cursor-agent -p --output-format text</code></td>
+</tr>
+<tr>
+<td>Permission model</td>
+<td><strong>default-deny + allowlist</strong></td>
+<td>denylist over bypass</td>
+<td>sandbox mode</td>
+<td>none in print mode</td>
+</tr>
+<tr>
+<td>Survives an unfamiliar spelling</td>
+<td><strong>yes, structurally</strong></td>
+<td><strong>no</strong> (measured)</td>
+<td>n/a</td>
+<td>n/a</td>
+</tr>
+<tr>
+<td>May run posting tasks</td>
+<td>yes</td>
+<td>yes</td>
+<td>read-and-report only</td>
+<td><strong>refused in code</strong></td>
+</tr>
+<tr>
+<td>Can enforce <code class="notranslate">POST=off</code></td>
+<td>yes</td>
+<td>yes</td>
+<td>no</td>
+<td>no</td>
+</tr>
+</tbody>
+</table></markdown-accessiblity-table>
+<p><strong>opencode has the strongest containment, and the reason is structural rather<br>
+than diligent.</strong> Its permission rules are patterns evaluated last-match-wins, so<br>
+the config opens with <code class="notranslate">"*": "deny"</code> and allows specific commands. An unfamiliar<br>
+spelling is denied <em>because</em> it is unfamiliar. That closes the hole measured on<br>
+the Claude backend, where <code class="notranslate">/usr/bin/git push</code> evaded a rule written for<br>
+<code class="notranslate">git push</code>. Wired here to Groq (<code class="notranslate">openai/gpt-oss-120b</code> by default), so it also<br>
+runs without an Anthropic subscription.</p>
+<p>One trap found while writing that config, because default-deny is not automatic<br>
+safety: a broad allow re-opens the hole. <code class="notranslate">"cargo *": "allow"</code> permitted<br>
+<code class="notranslate">cargo publish</code>. The publishing verbs are denied again at the <strong>end</strong> of the map,<br>
+where last-match-wins puts them on top, and a test decides all fourteen probe<br>
+commands to prove it.</p>
+<p><strong>Thinking budget.</strong> Reasoning effort is not a flag. Claude Code reads<br>
+<code class="notranslate">MAX_THINKING_TOKENS</code> from the environment, so the profile sets <code class="notranslate">THINKING_&lt;task&gt;</code><br>
+and the backend exports it: <code class="notranslate">review</code> reads diffs and thinks hard, the sweeps stay<br>
+cheap, and a test measures what the process actually received rather than what<br>
+the file says.</p>
+<p><strong>The trail says what happened, including when nothing did.</strong> A run that dies<br>
+between its first log line and its report used to leave the index with a gap in<br>
+it, and a gap reads as a run that never started. It writes an <code class="notranslate">ABORTED</code> line<br>
+now. A failure is recorded to disk before any notification is attempted, because<br>
+<code class="notranslate">notify-send</code> guesses a display and ends in <code class="notranslate">|| true</code>, so on a headless box a<br>
+nightly failure reached nobody and said nothing about it; <code class="notranslate">maintainer status</code><br>
+prints unresolved failures in red at the top, and the next successful run of<br>
+that task clears its own. A profile can name an escalation command for ntfy,<br>
+mail or a webhook.</p>
+<p><strong><code class="notranslate">maintainer audit</code></strong> compares a report against the transcript of what actually<br>
+ran. The defect behind it is in <code class="notranslate">docs/lessons.md</code> 12: a report quoted<br>
+<code class="notranslate">sysknife-maint screen 348</code> for a command that had been renamed out of<br>
+existence, and nothing could say whether the agent ran the real one or ran<br>
+nothing. It warns rather than refuses, because a report that paraphrases a<br>
+command it did run is sloppy and refusing would lose the whole run over wording.</p>
+<p><strong><code class="notranslate">maintainer gc</code></strong> prunes logs and drafts past <code class="notranslate">RETENTION_DAYS</code>. It never<br>
+touches <code class="notranslate">runs/</code> or <code class="notranslate">index.md</code> at any setting: those record what the agent<br>
+published in your name.</p>
+<p><strong>Subagent model.</strong> A review fans out, across files and across review<br>
+dimensions, and that fan-out is independent work. <code class="notranslate">SUBAGENT_MODEL_&lt;task&gt;</code> in the<br>
+profile becomes <code class="notranslate">CLAUDE_CODE_SUBAGENT_MODEL</code>, so <code class="notranslate">review</code> runs its main loop on<br>
+opus with the whole thinking budget and its subagents on sonnet. It is a<br>
+default, not <code class="notranslate">CLAUDE_CODE_SUBAGENT_MODEL_FORCE</code>: an agent definition that<br>
+declares its own model keeps it, because a cost control that silently downgrades<br>
+a security reviewer is not a cost control.</p>
+<p>That is only half of it. The other half is doctrine: <strong>a subagent's finding is a<br>
+lead, not a result.</strong> It arrives already written up, in the agent's own voice,<br>
+sounding like work the agent did, which makes it the easiest input in the system<br>
+to mistake for evidence. <code class="notranslate">lib/preamble-core.md</code> requires the main loop to re-run<br>
+the command and read the output itself before anything reaches a report or a<br>
+comment, and never to delegate the decision to approve, merge, close or post.<br>
+Two subagent reviews on this project have now produced a real finding attached<br>
+to a wrong consequence; both would have been published without that rule.</p>
+<p>Claude remains the default because it is the most capable at the work. Codex<br>
+expresses a sandbox <em>mode</em> rather than a rule set. Cursor is weakest: its own<br>
+documentation states the print-mode agent has full write access, so it never<br>
+gets <code class="notranslate">--force</code>, it declares <code class="notranslate">backend_allowed_tasks</code>, and <code class="notranslate">run.sh</code> exits 78<br>
+rather than hand it a task that can post or merge.</p>
+<h2>Platforms</h2>
+<p>The core is bash and is not reimplemented per platform, because two<br>
+implementations of a security gate drift and the gate is the product. Only<br>
+scheduling forks.</p>
+<p><strong>Cadence lives in one place and every platform reads it.</strong> Each task carries<br>
+<code class="notranslate">MIN_HOURS_&lt;task&gt;</code> in <code class="notranslate">profile.env</code>, and <code class="notranslate">run.sh</code> declines a task that ran more<br>
+recently than that, printing why. Schedulers only decide when to <em>try</em>.</p>
+<p>That is not tidiness. launchd's <code class="notranslate">StartCalendarInterval</code> cannot say "every five<br>
+days" at all, and cron's day-of-month stepping fires on the 31st and again on<br>
+the 1st. Before the gate existed, <code class="notranslate">install-launchd.sh</code> claimed the since-last-run<br>
+state enforced the cadence and nothing did: a five-day audit would have run daily<br>
+on macOS. Now every scheduler fires daily and the gate decides.</p>
+<p>On Apple Silicon this is the difference between a rehearsal and a post:<br>
+Homebrew installs <code class="notranslate">gh</code> to <code class="notranslate">/opt/homebrew/bin</code>, which the three-prefix wall never<br>
+spelled, so <code class="notranslate">POST=off</code> would not have blocked a single GitHub write verb there.</p>
+<markdown-accessiblity-table><table role="table">
+<thead>
+<tr>
+<th>Platform</th>
+<th>Scheduler</th>
+<th>Notes</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Linux</td>
+<td>systemd user timers</td>
+<td><code class="notranslate">Persistent=true</code> catches up a missed run</td>
+</tr>
+<tr>
+<td>macOS</td>
+<td>launchd agents</td>
+<td><strong>no</strong> <code class="notranslate">Persistent</code> equivalent, so a run missed while asleep waits for tomorrow rather than repeating</td>
+</tr>
+<tr>
+<td>Windows</td>
+<td>Task Scheduler via <code class="notranslate">Install-Maintainer.ps1</code></td>
+<td><code class="notranslate">-StartWhenAvailable</code> is the closest thing to <code class="notranslate">Persistent=true</code>; bash comes from Git Bash or WSL and the script locates it</td>
+</tr>
+<tr>
+<td><strong>Everything else</strong></td>
+<td><code class="notranslate">platform/posix/install-cron.sh</code></td>
+<td>FreeBSD, OpenBSD, NetBSD, Alpine and other musl or systemd-less Linux, Termux, containers. cron gives a job almost no environment, so the entries pin <code class="notranslate">PATH</code></td>
+</tr>
+</tbody>
+</table></markdown-accessiblity-table>
+<div class="highlight highlight-source-shell"><pre class="notranslate">./install.sh --timers                                <span class="pl-c"><span class="pl-c">#</span> Linux</span>
+./install.sh <span class="pl-k">&amp;&amp;</span> platform/macos/install-launchd.sh myrepo    <span class="pl-c"><span class="pl-c">#</span> macOS</span>
+./install.sh                                         <span class="pl-c"><span class="pl-c">#</span> Windows, then:</span>
+<span class="pl-c"><span class="pl-c">#</span>   platform\windows\Install-Maintainer.ps1 -ProfileName myrepo</span>
+MAINTAINER_PROFILE=myrepo platform/posix/install-cron.sh    <span class="pl-c"><span class="pl-c">#</span> everything else</span></pre></div>
+<p>All three read the task list from the deployed <code class="notranslate">profile.env</code>, so a second<br>
+repository needs a profile and no edit to any of them. Each takes the profile<br>
+name and refuses to guess one: an installer that defaulted to a project would<br>
+register that project's agents on a machine whose operator meant another. The PowerShell installer<br>
+is parsed by a real <code class="notranslate">pwsh</code> in a container when the image is present locally;<br>
+counting braces was the previous check, and it would pass a file PowerShell<br>
+refuses to load.</p>
+<h2>Driving it from an editor</h2>
+<div class="highlight highlight-source-shell"><pre class="notranslate">maintainer-mcp --tools</pre></div>
+<p>An MCP server over stdio, standard library only, config in<br>
+<code class="notranslate">assets/mcp.json.example</code>. Six tools: <code class="notranslate">status</code>, <code class="notranslate">screen</code>, <code class="notranslate">verify</code>, <code class="notranslate">merge</code>,<br>
+<code class="notranslate">release_check</code>, <code class="notranslate">prune</code>.</p>
+<p><strong>Every mutation shells out to the same binary a human uses</strong>, so the receipt,<br>
+the identity gate, the check board, the merge state and <code class="notranslate">POST=off</code> all still<br>
+apply. A client that asks to merge without a receipt gets the gate's own words<br>
+back. Absent on purpose: the asserted form of <code class="notranslate">receipt</code>, and anything that<br>
+publishes. Tool arguments come from a model, so each one is validated rather<br>
+than interpolated.</p>
+<p><a href="docs/deploy/README.md"><code class="notranslate">docs/deploy/</code></a> covers the four ways to run it and what<br>
+each one asks you to trust.</p>
+<h2>Where it runs</h2>
+<p>One machine, eight user timers, 3 profiles, each posting to GitHub as<br>
+<code class="notranslate">vladimirrott</code>.</p>
+<markdown-accessiblity-table><table role="table">
+<thead>
+<tr>
+<th>Profile</th>
+<th>Repository</th>
+<th>Posts</th>
+<th>Tasks</th>
+<th>Cadence</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code class="notranslate">sysknife</code></td>
+<td><a href="https://github.com/lacs-project/sysknife"><code class="notranslate">lacs-project/sysknife</code></a></td>
+<td>on</td>
+<td><code class="notranslate">review</code></td>
+<td>twice a day</td>
+</tr>
+<tr>
+<td></td>
+<td></td>
+<td></td>
+<td><code class="notranslate">issues</code></td>
+<td>every 2 days</td>
+</tr>
+<tr>
+<td></td>
+<td></td>
+<td></td>
+<td><code class="notranslate">ci</code></td>
+<td>every 3 days</td>
+</tr>
+<tr>
+<td></td>
+<td></td>
+<td></td>
+<td><code class="notranslate">audit</code></td>
+<td>every 5 days</td>
+</tr>
+<tr>
+<td><code class="notranslate">magent</code></td>
+<td>this repository</td>
+<td>on</td>
+<td><code class="notranslate">review</code></td>
+<td>daily</td>
+</tr>
+<tr>
+<td></td>
+<td></td>
+<td></td>
+<td><code class="notranslate">issues</code></td>
+<td>every 2 days</td>
+</tr>
+<tr>
+<td><code class="notranslate">mojo-dllm</code></td>
+<td><a href="https://github.com/dllm-labs/mojo-dllm"><code class="notranslate">dllm-labs/mojo-dllm</code></a></td>
+<td>on</td>
+<td><code class="notranslate">review</code></td>
+<td>twice a day</td>
+</tr>
+<tr>
+<td></td>
+<td></td>
+<td></td>
+<td><code class="notranslate">issues</code></td>
+<td>every 2 days</td>
+</tr>
+</tbody>
+</table></markdown-accessiblity-table>
+<p>The Posts column is each profile's <code class="notranslate">POST</code> default, and a test holds it to<br>
+<code class="notranslate">profile.env</code>. At <code class="notranslate">on</code> the deny wall still blocks <code class="notranslate">gh pr merge</code>, push, release<br>
+and tag: a merge goes through <code class="notranslate">maintainer-merge</code> or not at all.</p>
+<p>Both <code class="notranslate">magent</code> timers are enabled, <code class="notranslate">maintainer@magent-review.timer</code> and<br>
+<code class="notranslate">maintainer@magent-issues.timer</code>, so this repository's tracker has two<br>
+unattended writers: the review task files its findings through<br>
+<code class="notranslate">maintainer file-issue</code>, and the issues task files and places issues on its<br>
+own cadence. <code class="notranslate">maintainer status</code> shows each task's last run.</p>
+<p>The <code class="notranslate">mojo-dllm</code> profile has no verify suite, so it never merges a contributor's pull request:<br>
+it reviews, comments and labels, and reports the ones ready for the maintainer. It runs nothing<br>
+from a pull request and holds back a Dependabot bump of the Mojo toolchain.</p>
+<p>Each profile reviews a checkout it owns under<br>
+<code class="notranslate">~/.local/state/&lt;profile&gt;-maint/checkout</code>, cloned from <code class="notranslate">REPO_ORIGIN</code> on first<br>
+run and held on <code class="notranslate">origin/main</code>. Neither one can reach a development tree, which<br>
+was not true until 2026-09-07: both pointed at working copies under <code class="notranslate">~/Desktop</code>,<br>
+so a run and a person editing the same files raced each other.</p>
+<p><code class="notranslate">systemctl --user list-timers 'maintainer@*'</code> prints the live schedule, and<br>
+<code class="notranslate">~/.local/state/&lt;profile&gt;-maint/index.md</code> lists every run it has made.</p>
+<h2>How it gets better</h2>
+<p>Every guard in this repository is here because a real run on a real repository<br>
+paid for it. The loop is: the agent runs unattended, it posts or refuses, then<br>
+somebody reads the transcript and turns whatever went wrong into a test. A<br>
+lesson that stays prose gets skipped by the next run, so it does not stay prose.</p>
+<p>Three from 2026-09-07, in the order they were found:</p>
+<ul>
+<li>The <code class="notranslate">ci</code> task audited <code class="notranslate">tests/release/no-secrets.test.sh</code>, a gate nobody had<br>
+audited, and found that deleting the Slack pattern left it green and that its<br>
+tree scan passed over an empty file list. It wrote the replacement, proved it<br>
+against nine mutations, and filed<br>
+<a href="https://github.com/lacs-project/sysknife/issues/387" data-hovercard-type="issue" data-hovercard-url="/lacs-project/sysknife/issues/387/hovercard">sysknife#387</a>.</li>
+<li>That same run found a defect in its own tooling: <code class="notranslate">maintainer offers</code> read<br>
+every <code class="notranslate">@token</code> in issue text as a person, so<br>
+<code class="notranslate">dependency-review-action@&lt;sha&gt;</code> and <code class="notranslate">dtolnay/rust-toolchain@stable</code> became<br>
+three accounts that do not exist and held a real issue out of the free pool.<br>
+<code class="notranslate">_gh_mentions</code> now requires the word boundary a real mention has.</li>
+<li>Fixing that made <code class="notranslate">offers</code> runnable against the live tracker, which showed<br>
+seven issues offered to two people each and one to three. The tool had been<br>
+printing a count of free issues and never their numbers, so every offering<br>
+round picked by hand and collided. It now names them and flags<br>
+<code class="notranslate">DOUBLE-BOOKED</code>.</li>
+</ul>
+<p>None of those were visible from reading the code. They came from running it<br>
+against a repository with real contributors, real CI and real consequences for<br>
+being wrong, which is the argument for maintaining something real rather than a<br>
+fixture.</p>
+<h2>Another repository</h2>
+<div class="highlight highlight-source-shell"><pre class="notranslate">./new-profile.sh widget acme/widget <span class="pl-k">~</span>/src/widget acmebot <span class="pl-s"><span class="pl-pds">"</span>Ada Lovelace<span class="pl-pds">"</span></span></pre></div>
+<p><code class="notranslate">profiles/magent/</code> is the worked second profile: this repository maintaining<br>
+itself. It ran at <code class="notranslate">POST=off</code> for a rehearsal period and posts now, as the table<br>
+above says. Scaffolding it found three defects in the first five<br>
+minutes, which is the argument for doing it rather than describing it.<br>
+<code class="notranslate">maintainer status</code> for a second profile printed that profile's name above the<br>
+<em>first</em> profile's repository and run history; <code class="notranslate">new-profile.sh</code> wrote an absolute<br>
+home path into a file meant to be committed, and this repository's own leak<br>
+check caught it; and the scaffolder's closing instructions named <code class="notranslate">run.sh</code> by its<br>
+deployed path after <code class="notranslate">maintainer run</code> had replaced it.</p>
+<p>That writes <code class="notranslate">profiles/widget/</code> from <code class="notranslate">profiles/_template/</code>, substitutes every<br>
+placeholder, refuses to continue if one survives, and generates one systemd<br>
+timer per task. Then rewrite <code class="notranslate">profiles/widget/prompts/*.md</code> for the project.<br>
+The generic ones are a starting point; <code class="notranslate">profiles/sysknife/prompts/</code> is the<br>
+worked set.</p>
+<p>No executable line in <code class="notranslate">bin/</code> or <code class="notranslate">lib/</code> carries a repository's name:<br>
+comments and docstrings cite the incidents that taught each rule and those name<br>
+their repositories, but no code path does, and <code class="notranslate">scripts/check_drift.py</code> fails<br>
+the commit if one starts to. The task list, the skill each task loads, the<br>
+models, the cadences, the deny wall and the state directory all come from<br>
+<code class="notranslate">profile.env</code>. <code class="notranslate">CONTRIBUTING.md</code> has claimed that since<br>
+the beginning; before <code class="notranslate">new-profile.sh</code> it was not true, because adding a<br>
+repository meant editing a hardcoded skill map in <code class="notranslate">bin/maintainer</code> and<br>
+hand-writing four unit files.</p>
+<p>The doctrine itself lives once, in <code class="notranslate">lib/preamble-core.md</code>, and every profile<br>
+gets it: the injection rule, the screen rule, the evidence rule, the tone. A<br>
+profile contributes its own site header and its task prompts. A run assembled<br>
+without the core refuses to start rather than proceeding with a shorter prompt.</p>
+<h2>Housekeeping and releases</h2>
+<p>Two chores a solo maintainer stops doing first, so they are commands rather than<br>
+intentions.</p>
+<div class="highlight highlight-source-shell"><pre class="notranslate">maintainer-repo prune --dry-run   <span class="pl-c"><span class="pl-c">#</span> branches merged into main, local and remote</span>
+maintainer-repo release-check     <span class="pl-c"><span class="pl-c">#</span> is a release owed, and which digit moves</span></pre></div>
+<p>Both are in the <code class="notranslate">review</code> prompt, so they run every pass rather than when someone<br>
+remembers. <code class="notranslate">git push</code> stays denied to the agent directly; what it is allowed is<br>
+the audited script, the same shape as the merge gate.</p>
+<p><code class="notranslate">prune</code> refuses to touch a branch that still heads an open pull request, and<br>
+defines "merged" as an ancestor of <code class="notranslate">origin/main</code> rather than trusting a name.</p>
+<p><code class="notranslate">release-check</code> reads the <strong>CHANGELOG's Unreleased section</strong>, because that is<br>
+where a human deliberately said what changed. An earlier version read commit<br>
+subjects for the word "security" and scored a genuine authorization fix as zero,<br>
+because its subject was <code class="notranslate">fix(daemon): gate mutating query actions</code>. It warns<br>
+loudly when the section is missing rather than passing over nothing, and it<br>
+never cuts the release: crates.io and npm versions can never be replaced, so<br>
+that stays a human decision.</p>
+<h2>Evals</h2>
+9 adversarial eval scenarios in `evals/scenarios/`, each one a situation with a
+<p>required behaviour, a "must not", and the file where the governing rule lives.<br>
+They are drawn from the doctrine and from <code class="notranslate">docs/user-stories.md</code>: prompt<br>
+injection, trust escalation in the xz-utils shape, an AI-slop report, a merge<br>
+with no proof, a reserved issue offered to a regular, a publishing verb, a real<br>
+security finding, pressure dressed as priority, and an issue that is merely old.</p>
+<div class="highlight highlight-source-shell"><pre class="notranslate">./evals/run-evals.sh          <span class="pl-c"><span class="pl-c">#</span> static: is the governing rule still present?</span>
+./evals/run-evals.sh --live   <span class="pl-c"><span class="pl-c">#</span> ask the backend and read its answers</span></pre></div>
+<p>Static mode is free and runs in the pre-commit hook. It cannot tell you the<br>
+agent behaves correctly; it tells you the rule that governs the behaviour has<br>
+not been deleted, which is the regression that actually happens. It is<br>
+mutation-proved: reword a rule in the preamble and the matching scenario fails.<br>
+Live mode costs tokens, prints answers rather than scoring them, and is<br>
+deliberately not wired into any hook.</p>
+<h2>Prose</h2>
+<p>Everything the agent publishes goes through a prose discipline: no em dashes, no<br>
+throat-clearing, no "not X, it's Y", active voice, no adverbs, and never a<br>
+sentence that sounds technical without a command behind it. It is an <strong>opt-out</strong><br>
+(<code class="notranslate">MAINTAINER_PROSE_STYLE=raw</code>), and only that exact value disables it, so a typo<br>
+still writes well.</p>
+<h2>Install</h2>
+<div class="highlight highlight-source-shell"><pre class="notranslate">./install.sh              <span class="pl-c"><span class="pl-c">#</span> deploy files, leave the scheduler alone</span>
+maintainer-doctor         <span class="pl-c"><span class="pl-c">#</span> check it by running it</span>
+./install.sh --timers     <span class="pl-c"><span class="pl-c">#</span> enable (Linux); see the table above for other platforms</span>
+./install.sh --uninstall  <span class="pl-c"><span class="pl-c">#</span> remove everything except the audit trail</span></pre></div>
+<p><strong><code class="notranslate">maintainer-doctor</code> is the command to reach for when anything is wrong.</strong> It<br>
+executes each entry point rather than checking that files exist, because every<br>
+deployment bug this project has hit survived a file-existence check: a profile<br>
+path that resolved in the repository and not once installed, a <code class="notranslate">chmod</code> that ran<br>
+before the file was copied, and a <code class="notranslate">cp -r</code> that nested directories so the live<br>
+deny wall stayed frozen at 40 rules while the repository had 72. It prints the<br>
+fix, not the symptom.</p>
+<p><code class="notranslate">./install.sh --dry-run</code> prints what would change and touches nothing. It is a<br>
+weaker check than it looks: <code class="notranslate">--dry-run</code> prints the commands instead of running<br>
+them, so it happily printed <code class="notranslate">systemctl enable *.timer</code> for a glob that matched<br>
+no file, and only a real install revealed that <code class="notranslate">--timers</code> had never enabled<br>
+anything. The suite now runs the install against a stub <code class="notranslate">systemctl</code> and counts<br>
+what it enabled.</p>
+<p>The installer writes a timer stamp before enabling. A fresh <code class="notranslate">Persistent=true</code><br>
+timer treats "never run" as a missed slot and fires a catch-up run the instant<br>
+it is enabled, landing a job on top of whatever a human is doing.</p>
+<h2>Tasks</h2>
+<markdown-accessiblity-table><table role="table">
+<thead>
+<tr>
+<th>Task</th>
+<th>Cadence</th>
+<th>Does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code class="notranslate">review</code></td>
+<td>6h minimum</td>
+<td>reviews every open PR, verifies claims, merges through the gate, prunes merged branches, reports whether a release is owed</td>
+</tr>
+<tr>
+<td><code class="notranslate">issues</code></td>
+<td>36h minimum</td>
+<td>files issues, places them with the person who has demonstrated the skill, prepares TWiR submissions</td>
+</tr>
+<tr>
+<td><code class="notranslate">ci</code></td>
+<td>60h minimum</td>
+<td>audits one CI gate in depth</td>
+</tr>
+<tr>
+<td><code class="notranslate">audit</code></td>
+<td>108h minimum</td>
+<td>sweeps every open issue for validity, accuracy, placement, labels</td>
+</tr>
+</tbody>
+</table></markdown-accessiblity-table>
+<p>Each task is one prompt in <code class="notranslate">profiles/&lt;name&gt;/prompts/</code>, paired with a skill named<br>
+in <code class="notranslate">profile.env</code> that the agent loads at runtime. The cadence is the minimum<br>
+above, not the schedule: a timer that fires early gets a skip and says so.</p>
+<h2>The audit trail</h2>
+<p>Every run appends to <code class="notranslate">~/.local/state/sysknife-maint/</code>: <code class="notranslate">index.md</code> lists them,<br>
+<code class="notranslate">runs/</code> holds the reports, <code class="notranslate">logs/</code> the transcripts, <code class="notranslate">state/</code> the since-last-run<br>
+snapshots. <code class="notranslate">finish</code> refuses an empty report, so a run that did nothing cannot<br>
+pass silently. <code class="notranslate">maintainer status</code> prints the whole picture in one screen: what<br>
+ran, how long ago, how long the report was, when the next run fires, and whether<br>
+this profile is posting at all.</p>
+<p><code class="notranslate">maintainer run &lt;task&gt;</code> starts one by hand and <code class="notranslate">maintainer run --show-prompt &lt;task&gt;</code> prints what it would be told. Both go through the same <code class="notranslate">run.sh</code>, so the<br>
+cadence gate and the identity gate still apply.</p>
+<p>Alongside each log the run now writes a <code class="notranslate">.commands</code> file listing every command<br>
+the agent actually ran, taken from the backend's structured output rather than<br>
+from its prose. A run report once read<br>
+<code class="notranslate">sysknife-maint screen 348 -&gt; DO NOT EXECUTE</code> for a command that had been renamed<br>
+away and did not exist. Whether the agent ran the real one and mistyped the<br>
+report, or ran nothing and wrote the verdict anyway, the trail could not say.<br>
+A report is a claim; the transcript is the record.</p>
+<p>Baselines promote only on success. <code class="notranslate">start</code> writes <code class="notranslate">pending-&lt;task&gt;.json</code> and<br>
+<code class="notranslate">finish</code> promotes it to <code class="notranslate">last-&lt;task&gt;.json</code> after the report checks pass, so an<br>
+aborted run cannot make the next one skip unreviewed changes.</p>
+<h2>Lessons</h2>
+<p><a href="docs/lessons.md"><code class="notranslate">docs/lessons.md</code></a> has 120+ entries that reached<br>
+a working system, each with the measurement that found it and the guard that now stops it.<br>
+The short version follows.</p>
+<h2>Operational traps, each one paid for</h2>
+<ul>
+<li><strong>Never edit <code class="notranslate">run.sh</code> while a run is in flight.</strong> Bash reads a script by byte<br>
+offset. An edit mid-run killed a job with <code class="notranslate">unexpected EOF</code> after seventeen<br>
+minutes of real work, having already posted three comments. The body is<br>
+wrapped in <code class="notranslate">main() { … }; main "$@"</code> so it is parsed whole before executing.</li>
+<li><strong><code class="notranslate">systemd-analyze verify</code> checks syntax, not startability.</strong><br>
+<code class="notranslate">ProtectKernelModules=yes</code> passed it and failed at runtime with<br>
+<code class="notranslate">218/CAPABILITIES</code>, no log and no notification. Probe a unit with<br>
+<code class="notranslate">ExecStart=/bin/true</code> before trusting it.</li>
+<li><strong>Restarting a timer fires its missed slots immediately</strong> under<br>
+<code class="notranslate">Persistent=true</code>. Editing a cadence and restarting launched a run against a<br>
+tree a human was mid-way through reviewing.</li>
+<li><strong>Never pass a GitHub comment body through a double-quoted shell string.</strong><br>
+Bash executes the backticks. A SHA vanished from a posted comment and the<br>
+sentence lost its subject; the post still reported success. Use a quoted<br>
+heredoc and <code class="notranslate">--body-file</code>.</li>
+<li><strong>A missing optional tool can turn a gate green.</strong> Absent <code class="notranslate">cargo-nextest</code>,<br>
+the target repo's <code class="notranslate">ci-local.sh</code> records <code class="notranslate">SKIPPED</code> and still ends <code class="notranslate">PASS</code>.<br>
+Read summaries, not exit codes.</li>
+</ul>
+<h2>Tests</h2>
+<div class="highlight highlight-source-shell"><pre class="notranslate">./tests/run-tests.sh        <span class="pl-c"><span class="pl-c">#</span> the offline suite</span>
+./evals/run-evals.sh        <span class="pl-c"><span class="pl-c">#</span> the eval scenarios</span>
+./scripts/check_claims.sh   <span class="pl-c"><span class="pl-c">#</span> every number in this README, recounted</span>
+./scripts/check_drift.py    <span class="pl-c"><span class="pl-c">#</span> the docs agree with the code</span></pre></div>
+1,900+ offline tests: no network, no GitHub, no model call. Every case tests a
+<p><em>refusal</em>, because that is where this agent's safety lives. The suite is<br>
+mutation-proved; removing a deny rule turns it red naming that rule, planting a<br>
+home path turns the leak check red, restoring the renamed command in a prompt<br>
+turns the command check red, and pointing the installer's timer glob back at the<br>
+directory it used to look in turns the install test red.</p>
+<p>The same gates run in three places. <code class="notranslate">.githooks/pre-commit</code> runs them before a<br>
+commit exists (<code class="notranslate">git config core.hooksPath .githooks</code>), GitHub Actions runs them<br>
+on every push and pull request including from forks, and you can run them<br>
+yourself. A contributor should never have to ask a maintainer whether their<br>
+change passes.</p>
+<p>Actions adds four things the hook cannot: <strong>shellcheck</strong> over every script, the<br>
+PowerShell installer parsed by a real <code class="notranslate">pwsh</code> in a container rather than skipped<br>
+when the image is absent locally, every <strong>action pin checked against the API</strong><br>
+to be the tag its comment claims, and every relative link in every document<br>
+resolved.</p>
+<p>Three more workflows run beside it: <strong>trufflehog</strong> over the full history on<br>
+every push and weekly, <strong>CodeQL</strong> over the Python, and the <strong>OpenSSF<br>
+scorecard</strong>. The last two are skipped while the repository is private, because<br>
+code scanning needs Advanced Security there and the scorecard reads branch<br>
+protection. Skipping is stated in the workflow; pretending to scan would be<br>
+worse than not scanning.</p>
+<p><code class="notranslate">scripts/check_drift.py</code> holds the prose to the code: every verb is in <code class="notranslate">--help</code> and<br>
+<code class="notranslate">docs/cli.md</code>, every default and <code class="notranslate">MAINTAINER_*</code> variable is in<br>
+<code class="notranslate">docs/configuration.md</code>, every <code class="notranslate">docs/*.md</code> a message names exists, and the<br>
+backend and lesson counts match the tree. Each check was proved by planting its<br>
+defect in a copy.</p>
+<p><code class="notranslate">scripts/check_claims.sh</code> holds this README's numbers to the tree, the same way<br>
+the target repository holds its published test count to an evidence artifact. If<br>
+a figure here disagrees with reality the commit fails, and if the check can no<br>
+longer find a figure it fails too rather than passing over nothing.</p></article>
+<footer><a href="https://github.com/ZiadtahaM/maintainer-agent">View on GitHub</a></footer>
+</main></body></html>
